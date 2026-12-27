@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { X, Smartphone, MapPin, Globe, Store, ShieldAlert } from 'lucide-react'
+import { X, Smartphone, MapPin, Globe, Store, ShieldAlert, ExternalLink } from 'lucide-react'
 import { suspendUser, unsuspendUser } from '../lib/admin-extras'
 import { getUserDetail } from '../lib/api'
 import { Badge } from './Layout'
@@ -104,7 +104,23 @@ export default function UserDetailDrawer({ userId, onClose }: { userId: string; 
             </Section>
 
             <Section icon={<MapPin size={13} />} title="Network & location">
-              <Row label="IP address" value={u.device.lastIp} />
+              <div className="flex justify-between items-center gap-4 py-2 text-sm border-b border-gray-50">
+                <span className="text-gray-400 shrink-0">IP address</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="text-gray-800 font-medium text-right break-all">{u.device.lastIp || '—'}</span>
+                  {u.device.lastIp && (
+                    <a
+                      href={`https://ipinfo.io/${encodeURIComponent(u.device.lastIp)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Look up this IP's approximate location (opens ipinfo.io)"
+                      className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                    >
+                      <MapPin size={12} /> Locate <ExternalLink size={11} />
+                    </a>
+                  )}
+                </span>
+              </div>
               <Row label="Location" value={place} />
               <Row label="Timezone" value={c?.timezone} />
               <Row label="Coordinates" value={c?.lat != null && c?.lon != null ? `${c.lat}, ${c.lon}` : null} />
