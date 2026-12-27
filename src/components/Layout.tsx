@@ -28,7 +28,17 @@ const nav = [
 
 export default function Layout() {
   const navigate = useNavigate()
-  const [collapsed, setCollapsed] = useState(false)
+  // Remember the sidebar state across reloads (this browser only).
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('sidebar-collapsed') === '1' } catch { return false }
+  })
+  const toggleCollapsed = () => {
+    setCollapsed((c) => {
+      const next = !c
+      try { localStorage.setItem('sidebar-collapsed', next ? '1' : '0') } catch { /* private mode */ }
+      return next
+    })
+  }
   const [mobileOpen, setMobileOpen] = useState(false)
   const { data: unread } = useQuery({ queryKey: ['inbox-unread'], queryFn: getInboxUnread, refetchInterval: 15_000, retry: false })
   const unreadCount = unread?.unreadConversations ?? 0
@@ -92,7 +102,7 @@ export default function Layout() {
         {/* Collapse toggle */}
         <div className="p-2 border-t border-gray-100 hidden lg:block">
           <button
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={toggleCollapsed}
             title={collapsed ? 'Expand' : 'Collapse'}
             className={`flex items-center gap-3 w-full px-3 py-2 rounded-xl text-xs text-gray-400 hover:bg-gray-50 hover:text-gray-700 transition-colors ${collapsed ? 'justify-center' : ''}`}
           >
