@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Bell, Send, Users, User, CheckCircle, XCircle, Loader2, Search } from 'lucide-react'
-import { getUsers, sendBroadcast, sendUserNotification } from '../lib/api'
+import { getUsers, sendUserNotification } from '../lib/api'
+import { SEGMENTS, getSegmentCount, sendSegmentBroadcast } from '../lib/admin-extras'
 import { Card, PageHeader } from '../components/Layout'
 
 export default function Notifications() {
@@ -11,6 +12,12 @@ export default function Notifications() {
   const [search, setSearch] = useState('')
   const [selectedUser, setSelectedUser] = useState<{ id: string; name: string; email: string } | null>(null)
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null)
+  const [segment, setSegment] = useState<string>('ALL')
+  const { data: segCount } = useQuery({
+    queryKey: ['segment-count', segment],
+    queryFn: () => getSegmentCount(segment),
+    enabled: mode === 'broadcast',
+  })
 
   const { data: usersData } = useQuery({
     queryKey: ['users', search],
@@ -20,7 +27,7 @@ export default function Notifications() {
   const users: any[] = usersData?.users || usersData || []
 
   const broadcastMutation = useMutation({
-    mutationFn: () => sendBroadcast(title.trim(), message.trim()),
+    mutationFn: () => sendSegmentBroadcast(title.trim(), message.trim(), segment),
     onSuccess: (d) => {
       setResult({ ok: true, msg: `Sent to ${d.totalUsers} users across ${d.devicesReached} devices` })
       setTitle(''); setMessage('')
@@ -42,7 +49,11 @@ export default function Notifications() {
 
   const submit = () => {
     setResult(null)
-    if (mode === 'broadcast') broadcastMutation.mutate()
+    if (mode === 'broadcast') {
+      const label = SEGMENTS.find((x) => x.value === segment)?.label
+      if (!window.confirm(`Send this to ${segCount?.users ?? 'all'} users (${label})?`)) return
+      broadcastMutation.mutate()
+    }
     else userMutation.mutate()
   }
 
@@ -66,7 +77,7 @@ export default function Notifications() {
               }`}
             >
               <Users size={15} className="shrink-0" />
-              <span className="truncate">Broadcast<span className="hidden sm:inline"> — All Users</span></span>
+              <span className="truncate">Broadcast<span className="hidden sm:inline"> — Group</span></span>
             </button>
             <button
               onClick={() => { setMode('user'); setResult(null) }}
@@ -78,6 +89,25 @@ export default function Notifications() {
               <span className="truncate">Specific User</span>
             </button>
           </Card>
+
+          {/* Audience */}
+          {mode === 'broadcast' && (
+            <Card className="p-4 sm:p-5">
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Audience</p>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <select
+                  value={segment}
+                  onChange={(e) => setSegment(e.target.value)}
+                  className="flex-1 px-3 py-2.5 border border-gray-200 rounded-xl text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand/40"
+                >
+                  {SEGMENTS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+                </select>
+                <p className="text-sm text-gray-500 shrink-0">
+                  Reaches <b className="text-gray-900">{segCount?.users ?? '…'}</b> users
+                </p>
+              </div>
+            </Card>
+          )}
 
           {/* User picker */}
           {mode === 'user' && (

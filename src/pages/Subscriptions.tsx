@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, XCircle, Clock, CreditCard, ChevronDown, ChevronUp, Search } from 'lucide-react'
+import { CheckCircle2, XCircle, Clock, CreditCard, ChevronDown, ChevronUp, Search, User, Smartphone, Hash, Package } from 'lucide-react'
 import { getSubscriptions, approvePayment, rejectPayment } from '../lib/api'
 import { PageHeader, Card, Badge } from '../components/Layout'
 
@@ -19,6 +19,15 @@ function statusBadge(status: string) {
   if (status === 'APPROVED') return <Badge label="Approved" variant="green" />
   if (status === 'REJECTED') return <Badge label="Rejected" variant="red" />
   return <Badge label="Pending" variant="orange" />
+}
+
+function Meta({ icon: Icon, children }: { icon: typeof User; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon size={13} className="text-gray-400 shrink-0" />
+      {children}
+    </span>
+  )
 }
 
 export default function Subscriptions() {
@@ -129,10 +138,10 @@ export default function Subscriptions() {
                         <span className="text-xs text-gray-400">{fmt(p.createdAt)}</span>
                       </div>
                       <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-3">
-                        <span>👤 {p.user?.name ?? '—'}</span>
-                        <span>📱 {p.senderPhone}</span>
-                        <span>🔑 {p.trxId}</span>
-                        <span>📦 {p.planName}</span>
+                        <Meta icon={User}>{p.user?.name ?? '—'}</Meta>
+                        <Meta icon={Smartphone}>{p.senderPhone}</Meta>
+                        <Meta icon={Hash}>{p.trxId}</Meta>
+                        <Meta icon={Package}>{p.planName}</Meta>
                         <span className="font-semibold text-gray-700">৳{p.amount}</span>
                       </div>
                     </div>

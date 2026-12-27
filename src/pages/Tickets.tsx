@@ -2,9 +2,9 @@ import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   MessageSquare, Send, Clock, User, Shield, CheckCircle2,
-  Loader2, ArrowLeft, RefreshCw,
+  Loader2, ArrowLeft, RefreshCw, Globe, Smartphone, Search, Phone, Mail, AlertTriangle,
 } from 'lucide-react'
-import { getTickets, updateTicketStatus, replyTicket } from '../lib/api'
+import { getTickets, getTicketCounts, updateTicketStatus, replyTicket, type SupportTicket, type TicketCategory } from '../lib/api'
 import { Badge } from '../components/Layout'
 
 const statusVariant: Record<string, 'blue' | 'orange' | 'green' | 'gray'> = {
@@ -20,6 +20,23 @@ const filters = [
   { value: 'RESOLVED', label: 'Resolved' },
   { value: 'CLOSED', label: 'Closed' },
 ]
+
+const sourceFilters = [
+  { value: '', label: 'All sources' },
+  { value: 'WEB', label: 'Website' },
+  { value: 'APP', label: 'App' },
+]
+const categoryLabel: Record<TicketCategory, string> = {
+  GENERAL: 'General', ACCOUNT: 'Account', BILLING: 'Billing', BUG: 'Bug', FEATURE: 'Feature idea', DATA: 'Data',
+}
+
+function SourceTag({ source }: { source: string }) {
+  return source === 'WEB' ? (
+    <span className="inline-flex items-center gap-1 rounded-md border border-purple-100 bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700"><Globe size={10} /> Website</span>
+  ) : (
+    <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600"><Smartphone size={10} /> App</span>
+  )
+}
 
 function timeAgo(date: string) {
   const diff = Date.now() - new Date(date).getTime()
@@ -37,22 +54,34 @@ function fmt(date: string) {
 
 export default function Tickets() {
   const [filter, setFilter] = useState('')
-  const [selected, setSelected] = useState<any | null>(null)
+  const [source, setSource] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<SupportTicket | null>(null)
   const [reply, setReply] = useState('')
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list')
   const bottomRef = useRef<HTMLDivElement>(null)
   const qc = useQueryClient()
 
-  const { data: tickets = [], isLoading, refetch } = useQuery({
-    queryKey: ['tickets', filter],
-    queryFn: () => getTickets(filter),
+  // debounce the search box
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(searchInput.trim()), 300)
+    return () => clearTimeout(id)
+  }, [searchInput])
+
+  const { data: tickets = [], isLoading, error, refetch } = useQuery({
+    queryKey: ['tickets', filter, source, search],
+    queryFn: () => getTickets({ status: filter, source, search }),
     refetchInterval: 30_000,
+    retry: false,
   })
+  const { data: counts } = useQuery({ queryKey: ['tickets', 'counts'], queryFn: getTicketCounts, refetchInterval: 30_000, retry: false })
+  const forbidden = (error as { response?: { status?: number } } | null)?.response?.status === 403
 
   // keep selected ticket fresh when data updates
   useEffect(() => {
     if (selected) {
-      const fresh = (tickets as any[]).find((t: any) => t.id === selected.id)
+      const fresh = tickets.find((t) => t.id === selected.id)
       if (fresh) setSelected(fresh)
     }
   }, [tickets])
@@ -77,9 +106,9 @@ export default function Tickets() {
     replyMutation.mutate({ id: selected.id, message: reply.trim() })
   }
 
-  const openTicket = (t: any) => { setSelected(t); setMobileView('chat') }
+  const openTicket = (t: SupportTicket) => { setSelected(t); setMobileView('chat') }
 
-  const openCount = (tickets as any[]).filter((t: any) => t.status === 'OPEN').length
+  const openCount = counts?.OPEN ?? tickets.filter((t) => t.status === 'OPEN').length
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -104,12 +133,36 @@ export default function Tickets() {
               <RefreshCw size={14} />
             </button>
           </div>
+          {/* Search */}
+          <div className="relative mb-2.5">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search reference, subject, name, email…"
+              className="w-full rounded-lg border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
+            />
+          </div>
           {/* Filter pills */}
           <div className="flex gap-1.5 flex-wrap">
-            {filters.map((f) => (
-              <button key={f.value} onClick={() => setFilter(f.value)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                  filter === f.value ? 'bg-brand text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+            {filters.map((f) => {
+              const n = f.value ? counts?.[f.value as keyof typeof counts] : undefined
+              return (
+                <button key={f.value} onClick={() => setFilter(f.value)}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                    filter === f.value ? 'bg-brand text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                  }`}
+                >
+                  {f.label}{n ? <span className="ml-1 opacity-70">{n}</span> : null}
+                </button>
+              )
+            })}
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            {sourceFilters.map((f) => (
+              <button key={f.value} onClick={() => setSource(f.value)}
+                className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border transition-all ${
+                  source === f.value ? 'border-brand bg-brand/5 text-brand' : 'border-gray-200 text-gray-500 hover:bg-gray-50'
                 }`}
               >
                 {f.label}
@@ -133,14 +186,24 @@ export default function Tickets() {
                 </div>
               ))}
             </div>
-          ) : (tickets as any[]).length === 0 ? (
+          ) : error ? (
+            <div className="flex flex-col items-center justify-center h-full py-16 text-center px-6">
+              <AlertTriangle size={32} className="text-amber-400 mb-3" />
+              <p className="text-gray-700 text-sm font-semibold">{forbidden ? 'Not allowed to view tickets' : 'Could not load tickets'}</p>
+              <p className="text-gray-400 text-xs mt-1">
+                {forbidden
+                  ? 'Add this admin email to PLATFORM_ADMIN_EMAILS on the backend, then sign in again.'
+                  : (error as Error).message}
+              </p>
+            </div>
+          ) : tickets.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full py-16 text-center px-4">
               <MessageSquare size={36} className="text-gray-200 mb-3" />
               <p className="text-gray-500 text-sm font-medium">No tickets found</p>
-              <p className="text-gray-400 text-xs mt-1">{filter ? `No ${filter.toLowerCase().replace('_', ' ')} tickets` : 'All clear!'}</p>
+              <p className="text-gray-400 text-xs mt-1">{search ? `Nothing matches “${search}”` : filter ? `No ${filter.toLowerCase().replace('_', ' ')} tickets` : 'All clear!'}</p>
             </div>
           ) : (
-            (tickets as any[]).map((t: any) => (
+            tickets.map((t) => (
               <button
                 key={t.id}
                 onClick={() => openTicket(t)}
@@ -156,9 +219,11 @@ export default function Tickets() {
                     <p className="font-semibold text-sm text-gray-900 truncate leading-tight">{t.subject}</p>
                     <span className="text-[10px] text-gray-400 shrink-0 mt-0.5">{timeAgo(t.createdAt)}</span>
                   </div>
-                  <p className="text-xs text-gray-400 mt-0.5 truncate">{t.message}</p>
-                  <div className="flex items-center gap-2 mt-1.5">
+                  <p className="text-xs text-gray-500 mt-0.5 truncate">{t.userName} · <span className="text-gray-400">{t.message}</span></p>
+                  <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                     <Badge label={t.status.replace('_', ' ')} variant={statusVariant[t.status] || 'gray'} />
+                    <SourceTag source={t.source} />
+                    <span className="text-[10px] font-semibold text-gray-500">{categoryLabel[t.category] ?? t.category}</span>
                     {(t.replies?.length ?? 0) > 0 && (
                       <span className="text-[10px] text-gray-400">{t.replies.length} repl{t.replies.length === 1 ? 'y' : 'ies'}</span>
                     )}
@@ -195,11 +260,16 @@ export default function Tickets() {
                   <p className="font-bold text-gray-900 text-sm truncate">{selected.subject}</p>
                   <Badge label={selected.status.replace('_', ' ')} variant={statusVariant[selected.status] || 'gray'} />
                 </div>
-                <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1.5">
-                  <User size={11} />
-                  {selected.userName || 'User'}
-                  {selected.userEmail && <span className="text-gray-300">· {selected.userEmail}</span>}
-                  <span className="text-gray-300">· {fmt(selected.createdAt)}</span>
+                <p className="text-xs text-gray-500 mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap">
+                  <span className="inline-flex items-center gap-1"><User size={11} />{selected.userName || 'User'}{!selected.userId && <span className="text-gray-400">(no account)</span>}</span>
+                  <a href={`mailto:${selected.userEmail}`} className="inline-flex items-center gap-1 hover:text-brand"><Mail size={11} />{selected.userEmail}</a>
+                  {selected.phone && <a href={`tel:${selected.phone}`} className="inline-flex items-center gap-1 hover:text-brand"><Phone size={11} />{selected.phone}</a>}
+                </p>
+                <p className="text-[11px] text-gray-400 mt-1 flex items-center gap-2 flex-wrap">
+                  {selected.reference && <span className="font-mono font-semibold text-gray-600">{selected.reference}</span>}
+                  <SourceTag source={selected.source} />
+                  <span>{categoryLabel[selected.category] ?? selected.category}</span>
+                  <span>· {fmt(selected.createdAt)}</span>
                 </p>
               </div>
               {/* Status actions */}
@@ -250,7 +320,7 @@ export default function Tickets() {
               </div>
 
               {/* Reply thread */}
-              {(selected.replies || []).map((r: any) => (
+              {(selected.replies || []).map((r) => (
                 r.isAdmin ? (
                   /* Admin bubble — right */
                   <div key={r.id} className="flex gap-2.5 justify-end">
@@ -316,6 +386,11 @@ export default function Tickets() {
             {/* Reply input */}
             {selected.status !== 'CLOSED' ? (
               <div className="bg-white border-t border-gray-100 px-4 py-3 shrink-0">
+                {selected.source === 'WEB' && (
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] text-purple-700">
+                    <Mail size={11} /> Sent from the website — your reply is emailed to {selected.userEmail}
+                  </p>
+                )}
                 <div className="flex gap-2 items-end">
                   <div className="w-7 h-7 rounded-full bg-brand/10 flex items-center justify-center shrink-0 mb-0.5">
                     <Shield size={13} className="text-brand" />

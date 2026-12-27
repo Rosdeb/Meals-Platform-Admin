@@ -3,11 +3,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Users as UsersIcon, Search, MailCheck, Loader2, ShieldCheck, ShieldOff, Trash2, AlertTriangle } from 'lucide-react'
 import { getUsers, resendVerification, deleteUser } from '../lib/api'
 import { Card, PageHeader, Badge } from '../components/Layout'
+import UserDetailDrawer from '../components/UserDetailDrawer'
 
 export default function Users() {
   const [search, setSearch] = useState('')
+  const [provider, setProvider] = useState('')
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; email: string } | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const qc = useQueryClient()
 
   const showToast = (msg: string, ok = true) => {
@@ -16,8 +19,8 @@ export default function Users() {
   }
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['users', search],
-    queryFn: () => getUsers(1, search),
+    queryKey: ['users', search, provider],
+    queryFn: () => getUsers(1, search, provider),
     retry: false,
   })
 
@@ -45,6 +48,8 @@ export default function Users() {
 
   return (
     <div className="p-6 lg:p-8 w-full">
+      {selectedId && <UserDetailDrawer userId={selectedId} onClose={() => setSelectedId(null)} />}
+
       {/* Toast */}
       {toast && (
         <div className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl text-sm font-medium shadow-lg flex items-center gap-2 transition-all ${
@@ -105,6 +110,15 @@ export default function Users() {
             className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand bg-white"
           />
         </div>
+        <select
+          value={provider}
+          onChange={(e) => setProvider(e.target.value)}
+          className="px-3 py-2 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
+        >
+          <option value="">All sign-in methods</option>
+          <option value="google">Google sign-in</option>
+          <option value="email">Email only</option>
+        </select>
       </div>
 
       {error ? (
@@ -143,6 +157,8 @@ export default function Users() {
                 <tr className="border-b border-gray-100 bg-gray-50/60">
                   <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">User</th>
                   <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">Phone</th>
+                  <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">Device</th>
+                  <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">Sign-in</th>
                   <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">Email Status</th>
                   <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">Joined</th>
                   <th className="text-left px-6 py-3.5 text-xs font-semibold text-gray-400 uppercase tracking-wider">Actions</th>
@@ -154,7 +170,8 @@ export default function Users() {
                   const isSending = verifyMutation.isPending && verifyMutation.variables === u.email
                   const isProtected = u.email === 'rosdevkoch@gmail.com'
                   return (
-                    <tr key={u.id} className={`hover:bg-gray-50/50 transition-colors group ${isProtected ? 'bg-brand/[0.02]' : ''}`}>
+                    <tr key={u.id} onClick={() => setSelectedId(u.id)}
+                      className={`cursor-pointer hover:bg-gray-50/50 transition-colors group ${isProtected ? 'bg-brand/[0.02]' : ''}`}>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${isProtected ? 'bg-brand text-white' : 'bg-brand/10 text-brand'}`}>
@@ -170,6 +187,13 @@ export default function Users() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-gray-500">{u.phone || '—'}</td>
+                      <td className="px-6 py-4 text-gray-500 text-xs">{u.lastPlatform || 'unknown'}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex flex-wrap gap-1">
+                          {u.googleLinkedAt && <Badge label="Google" variant="blue" />}
+                          {(!u.googleLinkedAt || u.signupMethod !== 'google') && <Badge label="Email" variant="gray" />}
+                        </div>
+                      </td>
                       <td className="px-6 py-4">
                         {u.emailVerified
                           ? <Badge label="Verified" variant="green" />
@@ -179,7 +203,7 @@ export default function Users() {
                       <td className="px-6 py-4 text-gray-400 text-xs whitespace-nowrap">
                         {new Date(u.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
                         {isProtected ? (
                           <span className="text-xs text-gray-300 italic">Protected</span>
                         ) : (

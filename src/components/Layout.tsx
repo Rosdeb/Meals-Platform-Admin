@@ -1,26 +1,37 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { logout } from '../lib/auth'
+import { getInboxUnread } from '../lib/api'
 import {
   LayoutDashboard, Users, Building2, MessageSquare,
-  Megaphone, LogOut, Menu, Bell, ChevronDown, PanelLeftClose, PanelLeftOpen, BarChart2, CreditCard,
+  Megaphone, LogOut, Menu, Bell, ChevronDown, PanelLeftClose, PanelLeftOpen, BarChart2, CreditCard, Mail, Crown, Wallet, SlidersHorizontal, ScrollText, LineChart, ShieldCheck,
 } from 'lucide-react'
 
 const nav = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/analytics', icon: BarChart2, label: 'Analytics' },
+  { to: '/insights', icon: LineChart, label: 'Insights' },
   { to: '/users', icon: Users, label: 'Users' },
   { to: '/messes', icon: Building2, label: 'Messes' },
   { to: '/subscriptions', icon: CreditCard, label: 'Subscriptions' },
+  { to: '/revenue', icon: Wallet, label: 'Revenue' },
+  { to: '/premium-access', icon: Crown, label: 'Premium Access' },
+  { to: '/messages', icon: Mail, label: 'Messages' },
   { to: '/tickets', icon: MessageSquare, label: 'Support Tickets' },
+  { to: '/chat-moderation', icon: ShieldCheck, label: 'Chat Moderation' },
   { to: '/ads', icon: Megaphone, label: 'Ads Control' },
   { to: '/notifications', icon: Bell, label: 'Notifications' },
+  { to: '/app-control', icon: SlidersHorizontal, label: 'App Control' },
+  { to: '/audit-log', icon: ScrollText, label: 'Audit Log' },
 ]
 
 export default function Layout() {
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { data: unread } = useQuery({ queryKey: ['inbox-unread'], queryFn: getInboxUnread, refetchInterval: 15_000, retry: false })
+  const unreadCount = unread?.unreadConversations ?? 0
 
   const handleLogout = () => { logout(); navigate('/login') }
 
@@ -71,6 +82,9 @@ export default function Layout() {
             >
               <Icon size={17} className="shrink-0" />
               {!collapsed && <span className="truncate">{label}</span>}
+              {to === '/messages' && unreadCount > 0 && (
+                <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold ${collapsed ? 'hidden' : ''} bg-red-500 text-white`}>{unreadCount}</span>
+              )}
             </NavLink>
           ))}
         </nav>

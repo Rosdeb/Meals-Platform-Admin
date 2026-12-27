@@ -11,6 +11,13 @@ import AdsControl from './pages/AdsControl'
 import Notifications from './pages/Notifications'
 import Analytics from './pages/Analytics'
 import Subscriptions from './pages/Subscriptions'
+import Messages from './pages/Messages'
+import PremiumAccess from './pages/PremiumAccess'
+import AppControl from './pages/AppControl'
+import AuditLog from './pages/AuditLog'
+import Revenue from './pages/Revenue'
+import Insights from './pages/Insights'
+import ChatModeration from './pages/ChatModeration'
 
 const qc = new QueryClient()
 
@@ -29,10 +36,17 @@ export default function App() {
             <Route path="users" element={<Users />} />
             <Route path="messes" element={<Messes />} />
             <Route path="tickets" element={<Tickets />} />
+            <Route path="messages" element={<Messages />} />
             <Route path="ads" element={<AdsControl />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="subscriptions" element={<Subscriptions />} />
+            <Route path="premium-access" element={<PremiumAccess />} />
+            <Route path="revenue" element={<Revenue />} />
+            <Route path="insights" element={<Insights />} />
+            <Route path="chat-moderation" element={<ChatModeration />} />
+            <Route path="app-control" element={<AppControl />} />
+            <Route path="audit-log" element={<AuditLog />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

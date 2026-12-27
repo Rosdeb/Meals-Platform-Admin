@@ -304,17 +304,31 @@ function TopMesses({ items }: { items: { id: string; name: string; type: string;
 }
 
 // ─── Device breakdown ─────────────────────────────────────────────────────────
+// Users grouped by the device they last used (the backend reads it from request
+// headers: the app sends X-Client-Platform, browsers are known by User-Agent).
+const DEVICE_META: Record<string, { label: string; color: string }> = {
+  android: { label: 'Android', color: '#00b894' },
+  ios:     { label: 'iOS',     color: '#3b82f6' },
+  web:     { label: 'Web',     color: '#6a4ce2' },
+  other:   { label: 'Other',   color: '#f59e0b' },
+  unknown: { label: 'Not seen yet', color: '#94a3b8' },
+}
+
 function Devices({ devices, total }: { devices: Record<string, number>; total: number }) {
-  const palette = [T.blue, T.orange, '#00b894', '#6a4ce2']
+  const rows = Object.entries(devices).sort((a, b) =>
+    a[0] === 'unknown' ? 1 : b[0] === 'unknown' ? -1 : b[1] - a[1])
+  const unknown = devices.unknown ?? 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {Object.entries(devices).sort((a, b) => b[1] - a[1]).map(([platform, count], i) => {
+      {rows.map(([platform, count]) => {
+        const meta = DEVICE_META[platform] ?? { label: platform, color: T.blue }
         const pct = total > 0 ? Math.round((count / total) * 100) : 0
         return (
           <div key={platform}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: T.textPri, fontFamily: 'system-ui', textTransform: 'capitalize' }}>
-                {platform}
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: platform === 'unknown' ? T.textDim : T.textPri, fontFamily: 'system-ui' }}>
+                <span style={{ width: 8, height: 8, borderRadius: 999, background: meta.color }} />
+                {meta.label}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: T.textPri, fontVariantNumeric: 'tabular-nums', fontFamily: 'system-ui' }}>
@@ -325,7 +339,7 @@ function Devices({ devices, total }: { devices: Record<string, number>; total: n
             </div>
             <div style={{ height: 4, background: T.bg, borderRadius: 999, overflow: 'hidden' }}>
               <div style={{
-                height: '100%', background: palette[i % palette.length], borderRadius: 999,
+                height: '100%', background: meta.color, borderRadius: 999,
                 width: `${pct}%`, transition: 'width 0.5s cubic-bezier(.4,0,.2,1)',
               }} />
             </div>
@@ -333,8 +347,9 @@ function Devices({ devices, total }: { devices: Record<string, number>; total: n
         )
       })}
       {total > 0 && (
-        <p style={{ fontSize: 11, color: T.textDim, fontFamily: 'system-ui', margin: '4px 0 0' }}>
-          {total.toLocaleString()} total registered devices
+        <p style={{ fontSize: 11, color: T.textDim, fontFamily: 'system-ui', margin: '4px 0 0', lineHeight: 1.5 }}>
+          {total.toLocaleString()} users, by the device they last used.
+          {unknown > 0 && ' "Not seen yet" = no login or app use since device tracking started.'}
         </p>
       )}
     </div>
@@ -516,7 +531,7 @@ export default function Analytics() {
           {isLoading
             ? Array.from({ length: 3 }).map((_, i) => <div key={i} style={{ marginBottom: 16 }}><Skel h={30} /></div>)
             : totalDevices === 0
-              ? <p style={{ color: T.textDim, fontSize: 13, textAlign: 'center', padding: '32px 0', fontFamily: 'system-ui' }}>No devices registered</p>
+              ? <p style={{ color: T.textDim, fontSize: 13, textAlign: 'center', padding: '32px 0', fontFamily: 'system-ui' }}>No users yet</p>
               : <Devices devices={devices} total={totalDevices} />
           }
         </div>
