@@ -1,62 +1,121 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Download, Megaphone, Power, RefreshCw, Smartphone, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Megaphone, RefreshCw, X } from 'lucide-react'
 import { getAppControl, patchAppControl, type AppControl as Cfg } from '../lib/admin-extras'
 import { Card, PageHeader, Toggle } from '../components/Layout'
 
 const input =
-  'w-full px-3 py-2.5 border border-gray-200 rounded-xl text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand'
-const label = 'block text-xs font-semibold text-gray-500 mb-1.5'
-const hint = 'text-[11px] text-gray-400 mt-1.5'
+  'w-full px-3 py-2.5 border rounded-lg text-base sm:text-sm bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2'
+const inputOk = `${input} border-gray-200 focus:ring-brand/30 focus:border-brand`
+const inputBad = `${input} border-red-300 focus:ring-red-200 focus:border-red-400`
+const label = 'block text-sm font-medium text-gray-700 mb-1.5'
+const hint = 'text-xs text-gray-400 mt-1.5'
+
+const VERSION = /^\d+\.\d+\.\d+$/
+const badVersion = (v: string) => !!v.trim() && !VERSION.test(v.trim())
+/** Negative when a is older than b. Both must be valid versions. */
+const compare = (a: string, b: string) => {
+  const x = a.trim().split('.').map(Number)
+  const y = b.trim().split('.').map(Number)
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]
+}
 
 function Section({
-  icon, tone, title, desc, action, children, footer,
+  title, desc, action, alert, children, footer, onFocus,
 }: {
-  icon: React.ReactNode; tone: string; title: string; desc: string
-  action?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode
+  title: string; desc: string; action?: React.ReactNode; alert?: boolean
+  children: React.ReactNode; footer: React.ReactNode; onFocus: () => void
 }) {
   return (
-    <Card className="overflow-hidden">
-      <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-gray-50">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className={`p-2.5 rounded-xl border shrink-0 ${tone}`}>{icon}</div>
+    <div onFocusCapture={onFocus}>
+      <Card className={`overflow-hidden ${alert ? '!border-red-300' : ''}`}>
+        <div className="flex items-start justify-between gap-4 px-5 pt-5">
           <div className="min-w-0">
-            <p className="font-semibold text-gray-900 text-sm">{title}</p>
-            <p className="text-xs text-gray-400 mt-0.5">{desc}</p>
+            <h2 className="font-semibold text-gray-900">{title}</h2>
+            <p className="text-sm text-gray-500 mt-0.5">{desc}</p>
           </div>
+          {action}
         </div>
-        {action}
-      </div>
-      <div className="px-5 py-4">{children}</div>
-      {footer && <div className="px-5 py-3 bg-gray-50/60 border-t border-gray-50 flex justify-end">{footer}</div>}
-    </Card>
+        <div className="px-5 py-5">{children}</div>
+        <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 min-h-[61px]">{footer}</div>
+      </Card>
+    </div>
   )
 }
 
-function SaveButton({ disabled, onClick, children }: { disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+function Switch({ checked, disabled, onChange }: { checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button
-      disabled={disabled}
-      onClick={onClick}
-      className="px-4 py-2 rounded-xl bg-brand text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
-    >
-      {children}
-    </button>
+    <div className="flex items-center gap-2 shrink-0">
+      <span className="text-sm font-medium text-gray-500">{checked ? 'On' : 'Off'}</span>
+      <Toggle checked={checked} disabled={disabled} onChange={onChange} />
+    </div>
   )
 }
 
-function StatusTile({ icon, title, value, sub, dot }: { icon: React.ReactNode; title: string; value: string; sub: string; dot: string }) {
+function Actions({
+  dirty, invalid, busy, onDiscard, onSave, children,
+}: {
+  dirty: boolean; invalid?: boolean; busy: boolean; onDiscard: () => void; onSave: () => void; children: React.ReactNode
+}) {
   return (
-    <Card className="p-4 flex items-center gap-3">
-      <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100 text-gray-500 shrink-0">{icon}</div>
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{title}</p>
-        <p className="flex items-center gap-2 text-sm font-bold text-gray-900 truncate">
-          <span className={`inline-block h-2 w-2 rounded-full shrink-0 ${dot}`} /> {value}
-        </p>
-        <p className="text-[11px] text-gray-400 truncate">{sub}</p>
+    <>
+      <span className={`mr-auto text-xs ${dirty ? 'text-amber-600 font-medium' : 'text-gray-400'}`}>
+        {dirty ? 'Unsaved changes' : 'No changes'}
+      </span>
+      {dirty && (
+        <button onClick={onDiscard} disabled={busy} className="px-3 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors">
+          Discard
+        </button>
+      )}
+      <button
+        disabled={!dirty || invalid || busy}
+        onClick={onSave}
+        className="px-4 py-2 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand-dark transition-colors disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+      >
+        {children}
+      </button>
+    </>
+  )
+}
+
+type Ask = { title: string; body: string; confirm: string; run: () => void }
+
+function ConfirmDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div role="alertdialog" aria-modal="true" aria-label={ask.title} className="w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <Card className="p-6 shadow-xl">
+          <p className="font-semibold text-gray-900 mb-2">{ask.title}</p>
+          <p className="text-sm text-gray-500 mb-6 leading-relaxed">{ask.body}</p>
+          <div className="flex gap-3">
+            <button autoFocus onClick={onClose} className="flex-1 border border-gray-200 rounded-lg py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+              Cancel
+            </button>
+            <button onClick={() => { ask.run(); onClose() }} className="flex-1 rounded-lg py-2.5 text-sm font-semibold text-white bg-red-600 hover:bg-red-700">
+              {ask.confirm}
+            </button>
+          </div>
+        </Card>
       </div>
-    </Card>
+    </div>
+  )
+}
+
+function Status({ title, value, sub, dot }: { title: string; value: string; sub: string; dot: string }) {
+  return (
+    <div className="px-5 py-4 min-w-0">
+      <p className="text-xs font-medium text-gray-500">{title}</p>
+      <p className="flex items-center gap-2 mt-1 font-semibold text-gray-900">
+        <span className={`h-2 w-2 rounded-full shrink-0 ${dot}`} />
+        <span className="truncate">{value}</span>
+      </p>
+      <p className="text-xs text-gray-400 mt-0.5 truncate">{sub}</p>
+    </div>
   )
 }
 
@@ -185,10 +244,9 @@ function HomeScreen({ title, message, show, newVersion, lang }: { title: string;
   )
 }
 
-function Preview({ form }: { form: Cfg }) {
+function Preview({ form, pick, setPick }: { form: Cfg; pick: Screen | null; setPick: (s: Screen) => void }) {
   const showAnnouncement = !!(form.announcementEnabled && (form.announcementTitle || form.announcementMessage))
   const auto: Screen = form.maintenanceEnabled ? 'maintenance' : 'home'
-  const [pick, setPick] = useState<Screen | null>(null)
   const [lang, setLang] = useState<Lang>('en')
   const screen = pick ?? auto
   const tabs: { id: Screen; label: string }[] = [
@@ -198,13 +256,13 @@ function Preview({ form }: { form: Cfg }) {
   ]
   return (
     <Card className="p-5">
-      <p className="font-semibold text-gray-900 text-sm mb-1">What users see</p>
-      <p className="text-[11px] text-gray-400 mb-3">Preview of the real app screens, using the values on this page.</p>
+      <h2 className="font-semibold text-gray-900">What users see</h2>
+      <p className="text-xs text-gray-400 mt-0.5 mb-4">Includes changes you haven't saved yet.</p>
       <div className="flex gap-1 p-1 mb-4 rounded-xl bg-gray-100">
         {tabs.map((t) => (
           <button
             key={t.id}
-            onClick={() => setPick(t.id === auto && !pick ? null : t.id)}
+            onClick={() => setPick(t.id)}
             className={`flex-1 text-[11px] font-semibold py-1.5 rounded-lg transition-colors ${
               screen === t.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
             }`}
@@ -245,160 +303,220 @@ function Preview({ form }: { form: Cfg }) {
 
 export default function AppControl() {
   const qc = useQueryClient()
-  const { data } = useQuery({ queryKey: ['app-control'], queryFn: getAppControl })
+  const { data, isError, refetch } = useQuery({ queryKey: ['app-control'], queryFn: getAppControl })
   const [form, setForm] = useState<Cfg | null>(null)
+  const [screen, setScreen] = useState<Screen | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null)
 
   useEffect(() => { if (data && !form) setForm(data) }, [data, form])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), toast.ok ? 2500 : 6000)
+    return () => clearTimeout(t)
+  }, [toast])
 
   const save = useMutation({
     mutationFn: (patch: Partial<Cfg>) => patchAppControl(patch),
-    onSuccess: (d) => {
-      qc.setQueryData(['app-control'], d)
-      setForm(d)
+    onSuccess: (saved, patch) => {
+      qc.setQueryData(['app-control'], saved)
+      // Take back only what was sent, so typing in the other sections is not lost.
+      const sent = Object.keys(patch) as (keyof Cfg)[]
+      setForm((f) => f && { ...f, ...Object.fromEntries(sent.map((k) => [k, saved[k]])), announcementId: saved.announcementId })
       setToast({ ok: true, msg: 'Saved' })
-      setTimeout(() => setToast(null), 2500)
     },
     onError: (e: any) => setToast({ ok: false, msg: e?.response?.data?.detail || e?.response?.data?.message || 'Could not save' }),
   })
 
-  if (!form || !data) return <div className="p-8 text-sm text-gray-400">Loading…</div>
+  if (!form || !data) {
+    return (
+      <div className="p-8 text-sm text-gray-500">
+        {isError ? (
+          <>Could not load the settings. <button onClick={() => refetch()} className="font-semibold text-brand hover:underline">Try again</button></>
+        ) : 'Loading…'}
+      </div>
+    )
+  }
+
   const set = <K extends keyof Cfg>(k: K, v: Cfg[K]) => setForm({ ...form, [k]: v })
+  const changed = (...keys: (keyof Cfg)[]) => keys.some((k) => form[k] !== data[k])
+  const discard = (...keys: (keyof Cfg)[]) => setForm({ ...form, ...Object.fromEntries(keys.map((k) => [k, data[k]])) })
   const busy = save.isPending
 
+  const minBad = badVersion(form.minVersion)
+  const latestBad = badVersion(form.latestVersion)
+  const urlBad = !!form.storeUrl.trim() && !form.storeUrl.trim().startsWith('https://')
+  const minAboveLatest = VERSION.test(form.minVersion.trim()) && VERSION.test(form.latestVersion.trim()) && compare(form.minVersion, form.latestVersion) > 0
+  const published = data.announcementEnabled && !!(data.announcementTitle || data.announcementMessage)
+  const textChanged = changed('announcementTitle', 'announcementMessage')
+  const announcementText = { announcementTitle: form.announcementTitle, announcementMessage: form.announcementMessage }
+
+  const saveVersions = () => {
+    const run = () => save.mutate({ minVersion: form.minVersion, latestVersion: form.latestVersion, storeUrl: form.storeUrl })
+    if (!form.minVersion.trim() || !changed('minVersion')) return run()
+    setAsk({
+      title: `Force update below ${form.minVersion.trim()}?`,
+      body: 'Anyone on an older version is blocked until they update. Make sure the new version is already live in the store.',
+      confirm: 'Force update',
+      run,
+    })
+  }
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full">
-      <PageHeader title="App Control" subtitle="Emergency switches for the mobile app — changes apply without a new release" />
+    <div className="p-4 sm:p-6 lg:p-8 w-full max-w-7xl mx-auto">
+      <PageHeader title="App Control" subtitle="Changes apply to the mobile app without a new release." />
 
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-50 rounded-xl px-4 py-3 text-sm font-medium shadow-lg flex items-center gap-2 ${
-            toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 max-w-sm rounded-lg border bg-white px-4 py-3 text-sm font-medium shadow-lg flex items-center gap-2 ${
+            toast.ok ? 'border-emerald-200 text-emerald-700' : 'border-red-200 text-red-600'
           }`}
         >
-          {toast.ok && <CheckCircle2 size={16} />} {toast.msg}
+          {toast.ok ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />} {toast.msg}
         </div>
       )}
 
-      {/* Current status */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-        <StatusTile
-          icon={<Power size={18} />}
+      {ask && <ConfirmDialog ask={ask} onClose={() => setAsk(null)} />}
+
+      {/* Live status: what is saved right now */}
+      <Card className="mb-5 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-100">
+        <Status
           title="App status"
-          value={data.maintenanceEnabled ? 'Maintenance' : 'Live'}
+          value={data.maintenanceEnabled ? 'Under maintenance' : 'Live'}
           sub={data.maintenanceEnabled ? 'Users are blocked' : 'Everyone can use the app'}
           dot={data.maintenanceEnabled ? 'bg-red-500' : 'bg-emerald-500'}
         />
-        <StatusTile
-          icon={<Smartphone size={18} />}
-          title="Version rule"
-          value={data.minVersion ? `Min ${data.minVersion}` : 'No forced update'}
-          sub={data.latestVersion ? `Latest ${data.latestVersion}` : 'No update prompt'}
+        <Status
+          title="Forced update"
+          value={data.minVersion ? `Below ${data.minVersion}` : 'Off'}
+          sub={data.latestVersion ? `Latest version ${data.latestVersion}` : 'No update prompt'}
           dot={data.minVersion ? 'bg-amber-500' : 'bg-gray-300'}
         />
-        <StatusTile
-          icon={<Megaphone size={18} />}
+        <Status
           title="Announcement"
-          value={data.announcementEnabled && (data.announcementTitle || data.announcementMessage) ? 'Published' : 'Off'}
-          sub={data.announcementTitle || 'Nothing shown to users'}
-          dot={data.announcementEnabled && (data.announcementTitle || data.announcementMessage) ? 'bg-emerald-500' : 'bg-gray-300'}
+          value={published ? 'Published' : 'Off'}
+          sub={published ? data.announcementTitle || data.announcementMessage : 'Nothing shown to users'}
+          dot={published ? 'bg-emerald-500' : 'bg-gray-300'}
         />
-      </div>
+      </Card>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
-        <div className="xl:col-span-2 space-y-5 min-w-0">
-          {/* Maintenance */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
+        <div className="space-y-5 min-w-0">
           <Section
-            icon={<AlertTriangle size={18} className="text-red-500" />}
-            tone="bg-red-50 border-red-100"
             title="Maintenance mode"
-            desc="Shows a “back soon” screen to everyone who opens the app. Use it during a deploy or outage."
+            desc="Blocks the app with a “back soon” screen. Use it during a deploy or outage."
+            alert={data.maintenanceEnabled}
+            onFocus={() => setScreen('maintenance')}
             action={
-              <Toggle
+              <Switch
                 checked={form.maintenanceEnabled}
                 disabled={busy}
                 onChange={(v) => {
-                  if (v && !window.confirm('Turn ON maintenance mode? Users will be blocked from the app until you turn it off.')) return
-                  save.mutate({ maintenanceEnabled: v, maintenanceMessage: form.maintenanceMessage })
+                  const run = () => save.mutate({ maintenanceEnabled: v, maintenanceMessage: form.maintenanceMessage })
+                  if (!v) return run()
+                  setAsk({
+                    title: 'Turn on maintenance mode?',
+                    body: 'Every user is blocked from the app until you turn it off.',
+                    confirm: 'Turn on',
+                    run,
+                  })
                 }}
               />
             }
             footer={
-              <SaveButton disabled={busy || form.maintenanceMessage === data.maintenanceMessage} onClick={() => save.mutate({ maintenanceMessage: form.maintenanceMessage })}>
+              <Actions
+                dirty={changed('maintenanceMessage')}
+                busy={busy}
+                onDiscard={() => discard('maintenanceMessage')}
+                onSave={() => save.mutate({ maintenanceMessage: form.maintenanceMessage })}
+              >
                 Save message
-              </SaveButton>
+              </Actions>
             }
           >
-            <label className={label}>Message shown to users</label>
-            <textarea rows={2} maxLength={300} value={form.maintenanceMessage} onChange={(e) => set('maintenanceMessage', e.target.value)} className={input} />
-            <p className={hint}>{form.maintenanceMessage.length}/300</p>
+            <label htmlFor="maintenance-message" className={label}>Message shown to users</label>
+            <textarea id="maintenance-message" rows={2} maxLength={300} value={form.maintenanceMessage} onChange={(e) => set('maintenanceMessage', e.target.value)} className={inputOk} />
+            <p className={`${hint} text-right`}>{form.maintenanceMessage.length}/300</p>
           </Section>
 
-          {/* Updates */}
           <Section
-            icon={<Download size={18} className="text-blue-600" />}
-            tone="bg-blue-50 border-blue-100"
             title="App updates"
-            desc="Below the minimum version the app is blocked until updated. Below the latest version users see a dismissible prompt."
+            desc="Versions use the format 1.2.3. Leave a field empty to turn that check off."
+            onFocus={() => setScreen('update')}
             footer={
-              <SaveButton
-                disabled={busy || (form.minVersion === data.minVersion && form.latestVersion === data.latestVersion && form.storeUrl === data.storeUrl)}
-                onClick={() => {
-                  if (form.minVersion && form.minVersion !== data.minVersion && !window.confirm(`Force everyone below ${form.minVersion} to update?`)) return
-                  save.mutate({ minVersion: form.minVersion, latestVersion: form.latestVersion, storeUrl: form.storeUrl })
-                }}
+              <Actions
+                dirty={changed('minVersion', 'latestVersion', 'storeUrl')}
+                invalid={minBad || latestBad || urlBad}
+                busy={busy}
+                onDiscard={() => discard('minVersion', 'latestVersion', 'storeUrl')}
+                onSave={saveVersions}
               >
                 Save update settings
-              </SaveButton>
+              </Actions>
             }
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={label}>Minimum version (forced)</label>
-                <input value={form.minVersion} onChange={(e) => set('minVersion', e.target.value)} placeholder="e.g. 1.0.0" className={input} />
+                <label htmlFor="min-version" className={label}>Minimum version</label>
+                <input id="min-version" value={form.minVersion} onChange={(e) => set('minVersion', e.target.value)} placeholder="1.0.0" className={minBad ? inputBad : inputOk} />
+                <p className={minBad ? 'text-xs text-red-600 mt-1.5' : hint}>{minBad ? 'Use the format 1.2.3' : 'Older versions must update.'}</p>
               </div>
               <div>
-                <label className={label}>Latest version (optional prompt)</label>
-                <input value={form.latestVersion} onChange={(e) => set('latestVersion', e.target.value)} placeholder="e.g. 1.0.9" className={input} />
+                <label htmlFor="latest-version" className={label}>Latest version</label>
+                <input id="latest-version" value={form.latestVersion} onChange={(e) => set('latestVersion', e.target.value)} placeholder="1.0.9" className={latestBad ? inputBad : inputOk} />
+                <p className={latestBad ? 'text-xs text-red-600 mt-1.5' : hint}>{latestBad ? 'Use the format 1.2.3' : 'Older versions see a prompt they can close.'}</p>
               </div>
               <div className="sm:col-span-2">
-                <label className={label}>Store link</label>
-                <input value={form.storeUrl} onChange={(e) => set('storeUrl', e.target.value)} className={input} />
+                <label htmlFor="store-url" className={label}>Store link</label>
+                <input id="store-url" value={form.storeUrl} onChange={(e) => set('storeUrl', e.target.value)} className={urlBad ? inputBad : inputOk} />
+                {urlBad && <p className="text-xs text-red-600 mt-1.5">The link must start with https://</p>}
               </div>
             </div>
-            <div className="mt-3 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2.5 text-[11px] text-amber-800">
-              Use the format 1.2.3 and leave a field empty to turn that check off. Release the new version in the store <b>before</b> raising the minimum, or everyone is locked out.
-            </div>
+            {(minAboveLatest || (!!form.minVersion.trim() && changed('minVersion'))) && (
+              <p className="mt-4 flex gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                <AlertTriangle size={14} className="shrink-0 mt-px" />
+                {minAboveLatest
+                  ? 'The minimum version is higher than the latest version. Users could be locked out.'
+                  : 'Release this version in the store before saving, or users are locked out.'}
+              </p>
+            )}
           </Section>
 
-          {/* Announcement */}
           <Section
-            icon={<Megaphone size={18} className="text-amber-600" />}
-            tone="bg-amber-50 border-amber-100"
             title="Announcement"
-            desc="A notice shown once per user when they open the app. Editing the text shows it again to everyone."
-            action={<Toggle checked={form.announcementEnabled} disabled={busy} onChange={(v) => save.mutate({ announcementEnabled: v })} />}
+            desc="Shown once to each user. Changing the text shows it to everyone again."
+            onFocus={() => setScreen('home')}
+            action={
+              <Switch
+                checked={form.announcementEnabled}
+                disabled={busy}
+                // Turning it on also saves typed text, so what goes live matches the preview.
+                onChange={(v) => save.mutate({ announcementEnabled: v, ...(v && textChanged ? announcementText : {}) })}
+              />
+            }
             footer={
-              <SaveButton
-                disabled={busy || (form.announcementTitle === data.announcementTitle && form.announcementMessage === data.announcementMessage)}
-                onClick={() => save.mutate({ announcementTitle: form.announcementTitle, announcementMessage: form.announcementMessage })}
+              <Actions
+                dirty={textChanged}
+                busy={busy}
+                onDiscard={() => discard('announcementTitle', 'announcementMessage')}
+                onSave={() => save.mutate(announcementText)}
               >
-                Publish announcement
-              </SaveButton>
+                {data.announcementEnabled ? 'Publish changes' : 'Save draft'}
+              </Actions>
             }
           >
-            <label className={label}>Title</label>
-            <input value={form.announcementTitle} maxLength={80} onChange={(e) => set('announcementTitle', e.target.value)} className={input} />
-            <p className={hint}>{form.announcementTitle.length}/80</p>
-            <label className={`${label} mt-3`}>Message</label>
-            <textarea rows={3} maxLength={400} value={form.announcementMessage} onChange={(e) => set('announcementMessage', e.target.value)} className={input} />
-            <p className={hint}>{form.announcementMessage.length}/400</p>
+            <label htmlFor="announcement-title" className={label}>Title</label>
+            <input id="announcement-title" value={form.announcementTitle} maxLength={80} onChange={(e) => set('announcementTitle', e.target.value)} className={inputOk} />
+            <p className={`${hint} text-right`}>{form.announcementTitle.length}/80</p>
+            <label htmlFor="announcement-message" className={label}>Message</label>
+            <textarea id="announcement-message" rows={3} maxLength={400} value={form.announcementMessage} onChange={(e) => set('announcementMessage', e.target.value)} className={inputOk} />
+            <p className={`${hint} text-right`}>{form.announcementMessage.length}/400</p>
           </Section>
         </div>
 
-        {/* Preview */}
         <div className="xl:sticky xl:top-6">
-          <Preview form={form} />
+          <Preview form={form} pick={screen} setPick={setScreen} />
         </div>
       </div>
     </div>
