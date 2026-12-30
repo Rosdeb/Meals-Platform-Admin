@@ -171,18 +171,18 @@ export default function PremiumAccess() {
                           {m.purchaseAllowed ? <><ShieldOff size={13} /> Block</> : <><ShieldCheck size={13} /> Allow to buy</>}
                         </button>
                         <select
-                          value={days[m.id] ?? 30}
+                          value={days[m.id] ?? 90}
                           onChange={(e) => setDays((d) => ({ ...d, [m.id]: Number(e.target.value) }))}
                           className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs"
                           aria-label="Days"
                         >
-                          <option value={30}>30 days</option>
-                          <option value={90}>90 days</option>
-                          <option value={365}>365 days</option>
+                          <option value={90}>3 months</option>
+                          <option value={180}>6 months</option>
+                          <option value={365}>1 year</option>
                         </select>
                         <button
                           disabled={busy(m.id)}
-                          onClick={() => grant.mutate({ id: m.id, plan: 'PREMIUM', days: days[m.id] ?? 30 })}
+                          onClick={() => grant.mutate({ id: m.id, plan: 'PREMIUM', days: days[m.id] ?? 90 })}
                           className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                         >
                           <Crown size={13} /> {m.isPremium ? 'Extend' : 'Activate'}

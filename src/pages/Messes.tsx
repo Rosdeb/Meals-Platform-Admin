@@ -20,7 +20,7 @@ function roleColor(role: string) {
 
 function SubscriptionPanel({ mess, messId }: { mess: any; messId: string }) {
   const qc = useQueryClient()
-  const [days, setDays] = useState(30)
+  const [days, setDays] = useState(90)
   const [done, setDone] = useState(false)
 
   const sub = useMutation({
@@ -85,9 +85,7 @@ function SubscriptionPanel({ mess, messId }: { mess: any; messId: string }) {
             onChange={(e) => setDays(Number(e.target.value))}
             className="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand/30 bg-white"
           >
-            <option value={30}>+30 days</option>
-            <option value={60}>+60 days</option>
-            <option value={90}>+90 days</option>
+            <option value={90}>+3 months</option>
             <option value={180}>+6 months</option>
             <option value={365}>+1 year</option>
           </select>
